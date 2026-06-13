@@ -91,7 +91,7 @@ In **TaskCashAI.html**, replace the `callClaude` function with this:
 ```javascript
 async function callClaude(messages, taskId) {
   try {
-    const res = await fetch("https://YOUR-BACKEND-URL/api/task", {
+    const res = await fetch("https://https://railway.com/project/8bd5783c-e079-45ea-9582-3e9188c33f6f/settings?environmentId=d8d52a27-f0f1-4576-b874-05ae6a6d9aac)", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ taskId, messages }),
