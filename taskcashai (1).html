@@ -1,0 +1,724 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>TaskCash AI — Complete AI Earning Platform</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:ital,wght@0,300;0,400;0,500;1,300&display=swap" rel="stylesheet" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body, #root { height: 100%; background: #070710; }
+    body { overflow-x: hidden; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useRef } = React;
+
+    // ── CONSTANTS ──────────────────────────────────────────────────────────────
+    const TASK_CATALOG = [
+      { id:"trivia",   icon:"🧠", label:"Trivia Blitz",    desc:"Rapid-fire general knowledge questions", reward:0.25, color:"#F4A261", totalAvailable:48 },
+      { id:"creative", icon:"✍️", label:"Creative Spark",  desc:"Write imaginative short responses",      reward:0.40, color:"#E76F51", totalAvailable:32 },
+      { id:"opinion",  icon:"💬", label:"Hot Takes",       desc:"Give opinions; AI rates your reasoning", reward:0.30, color:"#2A9D8F", totalAvailable:27 },
+      { id:"fact",     icon:"🔬", label:"Fact or Fiction", desc:"Spot AI-generated misinformation",       reward:0.20, color:"#457B9D", totalAvailable:55 },
+      { id:"math",     icon:"🔢", label:"Number Crunch",   desc:"Solve word problems & logic puzzles",    reward:0.35, color:"#6A4C93", totalAvailable:20 },
+      { id:"summary",  icon:"📝", label:"Summarizer Pro",  desc:"Condense passages into one sentence",    reward:0.45, color:"#1D7A5A", totalAvailable:15 },
+    ];
+
+    const SYSTEM_PROMPTS = {
+      trivia:   `You are a trivia host. Generate ONE trivia question with 4 multiple choice options (A-D). Mark the correct answer. Format strictly as JSON: {"question":"...","options":["A)...","B)...","C)...","D)..."],"answer":"A","explanation":"..."}`,
+      creative: `You are a creative writing judge. Generate ONE imaginative writing prompt (1 sentence). First message: just JSON {"prompt":"..."}. When given a user response, score 1-10: JSON {"score":8,"feedback":"...","earned":true}`,
+      opinion:  `You are a debate coach. Give ONE opinion question. First message: JSON {"question":"..."}. After response: JSON {"score":7,"feedback":"...","earned":true}`,
+      fact:     `You are a fact-checking game host. Present ONE true or false statement. Format: JSON {"statement":"...","isTrue":true,"category":"..."}. After user guesses: JSON {"correct":true,"explanation":"...","earned":true}`,
+      math:     `You are a math puzzle master. Generate ONE word problem. JSON: {"problem":"...","hint":"...","answer":"..."}. After user attempt: JSON {"correct":true,"explanation":"...","earned":true}`,
+      summary:  `You are an editor. Give a 3-4 sentence passage. JSON: {"passage":"...","topic":"..."}. After user summarizes: JSON {"score":8,"feedback":"...","earned":true}`,
+    };
+
+    const COUNTRY_CODES = [
+      { code:"+254", flag:"🇰🇪", name:"Kenya" },
+      { code:"+1",   flag:"🇺🇸", name:"USA" },
+      { code:"+44",  flag:"🇬🇧", name:"UK" },
+      { code:"+91",  flag:"🇮🇳", name:"India" },
+      { code:"+234", flag:"🇳🇬", name:"Nigeria" },
+      { code:"+27",  flag:"🇿🇦", name:"S. Africa" },
+      { code:"+233", flag:"🇬🇭", name:"Ghana" },
+      { code:"+255", flag:"🇹🇿", name:"Tanzania" },
+      { code:"+256", flag:"🇺🇬", name:"Uganda" },
+      { code:"+49",  flag:"🇩🇪", name:"Germany" },
+    ];
+
+    async function callClaude(messages, taskId) {
+      try {
+        const res = await fetch("https://api.anthropic.com/v1/messages", {
+          method:"POST",
+          headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({
+            model:"claude-sonnet-4-6",
+            max_tokens:1000,
+            system:SYSTEM_PROMPTS[taskId],
+            messages,
+          }),
+        });
+        const data = await res.json();
+        const text = data.content?.map(b => b.text||"").join("") || "";
+        const clean = text.replace(/```json|```/g,"").trim();
+        return JSON.parse(clean);
+      } catch(e) {
+        return { error:true };
+      }
+    }
+
+    // ── CSS ────────────────────────────────────────────────────────────────────
+    const CSS = `
+      :root {
+        --bg:#070710; --surface:#0f0f1a; --card:#141420; --card2:#1a1a28;
+        --border:#252535; --border2:#30304a;
+        --gold:#f0c040; --gold2:#d4960a; --gold-glow:rgba(240,192,64,0.15);
+        --green:#10d97a; --green-dim:rgba(16,217,122,0.12);
+        --red:#ff4757; --blue:#4a90e2; --mpesa:#00c853; --paypal:#0070ba;
+        --text:#eeeef8; --muted:#6868a0; --muted2:#9090c0;
+        --radius:16px; --radius-sm:10px; --shadow:0 4px 24px rgba(0,0,0,0.4);
+      }
+      ::-webkit-scrollbar{width:4px} ::-webkit-scrollbar-track{background:var(--bg)} ::-webkit-scrollbar-thumb{background:var(--border2);border-radius:4px}
+      @keyframes fadeUp{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+      @keyframes fadeIn{from{opacity:0}to{opacity:1}}
+      @keyframes pulse{0%,100%{opacity:.3}50%{opacity:1}}
+      @keyframes glow{0%,100%{box-shadow:0 0 20px var(--gold-glow)}50%{box-shadow:0 0 40px rgba(240,192,64,.3)}}
+      .fade-up{animation:fadeUp .45s ease both} .fade-in{animation:fadeIn .3s ease both}
+      .app{min-height:100vh;background:var(--bg);font-family:'DM Sans',sans-serif;color:var(--text);position:relative;overflow-x:hidden}
+      .blob{position:fixed;border-radius:50%;filter:blur(80px);pointer-events:none;z-index:0}
+      .blob-1{width:400px;height:400px;top:-100px;left:-100px;background:rgba(240,192,64,.04)}
+      .blob-2{width:350px;height:350px;bottom:-80px;right:-80px;background:rgba(74,144,226,.05)}
+      .blob-3{width:250px;height:250px;top:40%;left:40%;background:rgba(16,217,122,.03)}
+      /* TOPBAR */
+      .topbar{display:flex;align-items:center;justify-content:space-between;padding:14px 20px;background:rgba(15,15,26,.92);backdrop-filter:blur(16px);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:100}
+      .logo{font-family:'Syne',sans-serif;font-weight:800;font-size:1.25rem;letter-spacing:-.04em;display:flex;align-items:center;gap:6px}
+      .logo em{color:var(--gold);font-style:normal}
+      .topbar-right{display:flex;align-items:center;gap:10px}
+      .bal-chip{display:flex;align-items:center;gap:6px;background:var(--card2);border:1px solid var(--border2);border-radius:20px;padding:6px 12px;font-size:.82rem}
+      .bal-chip-val{font-family:'Syne',sans-serif;font-weight:700;color:var(--gold)}
+      .avatar-btn{width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,var(--gold2),var(--gold));border:none;cursor:pointer;font-size:.9rem;font-weight:700;color:#000;display:flex;align-items:center;justify-content:center;font-family:'Syne',sans-serif;transition:transform .2s}
+      .avatar-btn:hover{transform:scale(1.08)}
+      /* BOTTOM NAV */
+      .bottom-nav{position:fixed;bottom:0;left:0;right:0;background:rgba(15,15,26,.95);backdrop-filter:blur(16px);border-top:1px solid var(--border);display:flex;z-index:100}
+      .nav-item{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:10px 4px;cursor:pointer;border:none;background:none;color:var(--muted);transition:color .2s;font-family:'DM Sans',sans-serif}
+      .nav-item.active{color:var(--gold)}
+      .nav-item-icon{font-size:1.2rem}
+      .nav-item-label{font-size:.62rem;letter-spacing:.04em}
+      /* PAGE */
+      .page{padding:20px 16px 90px;max-width:600px;margin:0 auto;position:relative;z-index:1}
+      /* AUTH */
+      .auth-wrap{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;position:relative;z-index:1}
+      .auth-card{width:100%;max-width:420px;background:var(--card);border:1px solid var(--border2);border-radius:24px;padding:36px 28px;animation:fadeUp .5s ease;box-shadow:0 0 60px rgba(240,192,64,.06)}
+      .auth-logo{text-align:center;margin-bottom:28px}
+      .auth-logo-icon{font-size:2.8rem;display:block;margin-bottom:8px}
+      .auth-logo-title{font-family:'Syne',sans-serif;font-weight:800;font-size:1.8rem;letter-spacing:-.04em}
+      .auth-logo-title em{color:var(--gold);font-style:normal}
+      .auth-logo-sub{color:var(--muted2);font-size:.85rem;margin-top:4px}
+      .auth-tabs{display:flex;background:var(--surface);border-radius:12px;padding:4px;margin-bottom:16px}
+      .auth-tab{flex:1;padding:9px;border:none;border-radius:9px;cursor:pointer;font-family:'DM Sans',sans-serif;font-size:.87rem;font-weight:500;background:none;color:var(--muted);transition:all .2s}
+      .auth-tab.active{background:var(--card2);color:var(--text);box-shadow:var(--shadow)}
+      .field{margin-bottom:14px}
+      .field-label{font-size:.75rem;color:var(--muted2);letter-spacing:.06em;text-transform:uppercase;margin-bottom:6px;display:block}
+      .field-input{width:100%;background:var(--surface);border:1px solid var(--border2);border-radius:var(--radius-sm);padding:12px 14px;color:var(--text);font-family:'DM Sans',sans-serif;font-size:.95rem;outline:none;transition:border-color .2s}
+      .field-input:focus{border-color:var(--gold)}
+      .field-input::placeholder{color:var(--muted)}
+      .phone-row{display:flex;gap:8px}
+      .country-select{background:var(--surface);border:1px solid var(--border2);border-radius:var(--radius-sm);padding:12px 8px;color:var(--text);font-family:'DM Sans',sans-serif;font-size:.85rem;outline:none;cursor:pointer}
+      .country-select:focus{border-color:var(--gold)}
+      .or-div{text-align:center;color:var(--muted);font-size:.8rem;margin:14px 0;position:relative}
+      .or-div::before,.or-div::after{content:'';position:absolute;top:50%;width:42%;height:1px;background:var(--border)}
+      .or-div::before{left:0} .or-div::after{right:0}
+      .btn-primary{width:100%;padding:14px;border:none;border-radius:var(--radius-sm);background:linear-gradient(135deg,var(--gold2),var(--gold));color:#000;font-family:'Syne',sans-serif;font-weight:700;font-size:1rem;cursor:pointer;transition:all .2s;letter-spacing:-.02em}
+      .btn-primary:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 8px 28px rgba(240,192,64,.35)}
+      .btn-primary:disabled{opacity:.5;cursor:not-allowed}
+      .btn-outline{width:100%;padding:13px;border:1px solid var(--border2);border-radius:var(--radius-sm);background:none;color:var(--text);font-family:'DM Sans',sans-serif;font-size:.9rem;cursor:pointer;transition:all .2s;display:flex;align-items:center;justify-content:center;gap:8px}
+      .btn-outline:hover{border-color:var(--gold);color:var(--gold)}
+      .auth-footer{text-align:center;margin-top:14px;font-size:.8rem;color:var(--muted)}
+      .auth-footer a{color:var(--gold);cursor:pointer}
+      /* GREETING */
+      .greeting{margin-bottom:20px}
+      .greeting-eyebrow{font-size:.75rem;color:var(--muted2);letter-spacing:.08em;text-transform:uppercase;margin-bottom:4px}
+      .greeting-name{font-family:'Syne',sans-serif;font-weight:800;font-size:1.5rem;letter-spacing:-.03em}
+      .greeting-name em{color:var(--gold);font-style:normal}
+      /* STATS */
+      .stats-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:22px}
+      .stat-card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:16px}
+      .stat-label{font-size:.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:.07em;margin-bottom:6px}
+      .stat-value{font-family:'Syne',sans-serif;font-weight:800;font-size:1.4rem}
+      .stat-value.gold{color:var(--gold)} .stat-value.green{color:var(--green)}
+      .stat-sub{font-size:.72rem;color:var(--muted);margin-top:3px}
+      /* SECTION */
+      .section-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+      .section-title{font-family:'Syne',sans-serif;font-weight:700;font-size:.82rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted2)}
+      .section-link{font-size:.78rem;color:var(--gold);cursor:pointer}
+      /* TASK CARD */
+      .task-card{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;margin-bottom:9px;cursor:pointer;transition:all .2s;position:relative;overflow:hidden}
+      .task-card::after{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--accent,var(--gold));border-radius:3px 0 0 3px}
+      .task-card:hover{border-color:var(--accent,var(--gold));transform:translateX(3px)}
+      .task-icon-wrap{width:40px;height:40px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:1.3rem;flex-shrink:0;background:rgba(255,255,255,.05)}
+      .task-info{flex:1;min-width:0}
+      .task-label{font-family:'Syne',sans-serif;font-weight:700;font-size:.9rem;margin-bottom:2px}
+      .task-desc{font-size:.73rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .task-meta{text-align:right;flex-shrink:0}
+      .task-reward{font-family:'Syne',sans-serif;font-weight:800;font-size:1rem;color:var(--green)}
+      .task-avail{font-size:.68rem;color:var(--muted)}
+      /* TASK SCREEN */
+      .task-screen{padding:16px 16px 90px;max-width:560px;margin:0 auto;position:relative;z-index:1}
+      .back-row{display:flex;align-items:center;gap:10px;margin-bottom:20px}
+      .back-btn{width:36px;height:36px;border-radius:10px;border:1px solid var(--border2);background:none;color:var(--muted2);cursor:pointer;font-size:1rem;display:flex;align-items:center;justify-content:center;transition:all .2s}
+      .back-btn:hover{border-color:var(--text);color:var(--text)}
+      .back-label{font-family:'Syne',sans-serif;font-weight:700;font-size:1rem}
+      .reward-chip{margin-left:auto;background:var(--green-dim);border:1px solid rgba(16,217,122,.3);border-radius:20px;padding:4px 12px;font-size:.78rem;color:var(--green);font-weight:600}
+      .task-box{background:var(--card);border:1px solid var(--border2);border-radius:var(--radius);padding:22px;margin-bottom:14px}
+      .loading-row{display:flex;align-items:center;gap:10px;color:var(--muted2);font-size:.9rem}
+      .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--gold);animation:pulse 1.2s ease-in-out infinite}
+      .dot:nth-child(2){animation-delay:.2s} .dot:nth-child(3){animation-delay:.4s}
+      .q-tag{font-size:.7rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:10px}
+      .q-text{font-size:1rem;line-height:1.65}
+      .q-hint{margin-top:10px;font-size:.82rem;color:var(--gold);font-style:italic;padding:10px 12px;background:rgba(240,192,64,.06);border-radius:8px}
+      .q-passage{font-style:italic;color:var(--muted2);border-left:3px solid var(--gold);padding-left:14px;margin-top:10px;line-height:1.75;font-size:.9rem}
+      .mc-grid{display:flex;flex-direction:column;gap:7px;margin-top:14px}
+      .mc-btn{background:var(--surface);border:1px solid var(--border2);color:var(--text);padding:11px 14px;border-radius:10px;text-align:left;cursor:pointer;font-family:'DM Sans',sans-serif;font-size:.88rem;transition:all .15s}
+      .mc-btn:hover{border-color:var(--gold)} .mc-btn.sel{border-color:var(--gold);background:rgba(240,192,64,.08);color:var(--gold)}
+      .tf-row{display:flex;gap:10px;margin-top:14px}
+      .tf-btn{flex:1;padding:13px;border-radius:12px;border:1px solid var(--border2);font-family:'Syne',sans-serif;font-weight:700;font-size:.9rem;cursor:pointer;transition:all .15s;background:var(--surface)}
+      .tf-btn.t-true{color:var(--green)} .tf-btn.t-false{color:var(--red)}
+      .tf-btn.t-true.sel{background:rgba(16,217,122,.1);border-color:var(--green)}
+      .tf-btn.t-false.sel{background:rgba(255,71,87,.1);border-color:var(--red)}
+      .ans-textarea{width:100%;background:var(--surface);border:1px solid var(--border2);border-radius:12px;padding:13px;color:var(--text);font-family:'DM Sans',sans-serif;font-size:.93rem;resize:none;min-height:96px;outline:none;transition:border-color .2s}
+      .ans-textarea:focus{border-color:var(--gold)}
+      .submit-btn{width:100%;padding:14px;background:linear-gradient(135deg,var(--gold2),var(--gold));border:none;border-radius:var(--radius-sm);color:#000;font-family:'Syne',sans-serif;font-weight:700;font-size:1rem;cursor:pointer;transition:all .2s;margin-top:10px;animation:glow 3s ease-in-out infinite}
+      .submit-btn:hover:not(:disabled){transform:translateY(-2px)}
+      .submit-btn:disabled{opacity:.45;cursor:not-allowed;animation:none}
+      .result-box{border-radius:var(--radius);padding:22px;text-align:center;margin-bottom:14px;animation:fadeUp .4s ease}
+      .result-box.win{background:rgba(16,217,122,.07);border:1px solid rgba(16,217,122,.3)}
+      .result-box.lose{background:rgba(255,71,87,.06);border:1px solid rgba(255,71,87,.2)}
+      .result-emoji{font-size:2.4rem;margin-bottom:8px}
+      .result-verdict{font-family:'Syne',sans-serif;font-weight:800;font-size:1.3rem;margin-bottom:6px}
+      .result-box.win .result-verdict{color:var(--green)} .result-box.lose .result-verdict{color:var(--red)}
+      .result-score{font-size:.92rem;color:var(--gold);margin-bottom:6px;font-weight:600}
+      .result-fb{font-size:.85rem;color:var(--muted2);font-style:italic;line-height:1.6;margin-top:6px}
+      .action-row{display:flex;gap:8px}
+      .btn-ghost{flex:1;padding:12px;border:1px solid var(--border2);border-radius:var(--radius-sm);background:none;color:var(--text);font-family:'DM Sans',sans-serif;font-size:.88rem;cursor:pointer;transition:all .2s}
+      .btn-ghost:hover{border-color:var(--gold);color:var(--gold)}
+      /* WALLET */
+      .wallet-hero{background:linear-gradient(135deg,#1a1a08,#0a1a10);border:1px solid var(--border2);border-radius:20px;padding:24px;margin-bottom:20px;text-align:center;position:relative;overflow:hidden}
+      .wallet-hero::before{content:'';position:absolute;inset:0;background:radial-gradient(ellipse at 50% 0,rgba(240,192,64,.12),transparent 70%)}
+      .wallet-label{font-size:.75rem;color:var(--muted2);text-transform:uppercase;letter-spacing:.1em;margin-bottom:8px;position:relative}
+      .wallet-amount{font-family:'Syne',sans-serif;font-weight:800;font-size:2.8rem;color:var(--gold);letter-spacing:-.04em;position:relative}
+      .wallet-cents{font-size:1.4rem}
+      .wallet-sub{font-size:.8rem;color:var(--muted2);margin-top:6px;position:relative}
+      .method-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:20px}
+      .method-card{background:var(--card);border:2px solid var(--border);border-radius:var(--radius);padding:16px 12px;text-align:center;cursor:pointer;transition:all .2s}
+      .method-card.active{border-color:var(--sel-color,var(--gold));background:rgba(255,255,255,.03)}
+      .method-logo{font-size:1.8rem;margin-bottom:6px}
+      .method-name{font-family:'Syne',sans-serif;font-weight:700;font-size:.82rem}
+      .method-sub{font-size:.7rem;color:var(--muted);margin-top:2px}
+      .withdraw-form{background:var(--card);border:1px solid var(--border2);border-radius:var(--radius);padding:20px;margin-bottom:16px}
+      .withdraw-form-title{font-family:'Syne',sans-serif;font-weight:700;font-size:.9rem;margin-bottom:14px}
+      .amount-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+      .amt-btn{padding:10px;border:1px solid var(--border2);border-radius:9px;background:none;color:var(--muted2);font-family:'Syne',sans-serif;font-weight:700;font-size:.85rem;cursor:pointer;transition:all .15s}
+      .amt-btn:hover{border-color:var(--gold);color:var(--gold)}
+      .amt-btn.sel{border-color:var(--gold);background:var(--gold-glow);color:var(--gold)}
+      .txn-item{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--border)}
+      .txn-item:last-child{border-bottom:none}
+      .txn-icon{width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:1rem;flex-shrink:0}
+      .txn-icon.out{background:rgba(255,71,87,.12)} .txn-icon.in{background:rgba(16,217,122,.12)}
+      .txn-info{flex:1}
+      .txn-name{font-size:.85rem;font-weight:500} .txn-date{font-size:.72rem;color:var(--muted)}
+      .txn-amt{font-family:'Syne',sans-serif;font-weight:700;font-size:.95rem}
+      .txn-amt.out{color:var(--red)} .txn-amt.in{color:var(--green)}
+      /* FEED */
+      .feed-item{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--border);border-radius:10px;padding:11px 14px;margin-bottom:7px}
+      .feed-avatar{width:32px;height:32px;border-radius:50%;background:linear-gradient(135deg,#1a6,#4c4);display:flex;align-items:center;justify-content:center;font-size:.7rem;font-weight:700;color:#000;flex-shrink:0}
+      .feed-text{flex:1}
+      .feed-name{font-size:.82rem;font-weight:500} .feed-task{font-size:.72rem;color:var(--muted)}
+      .feed-earned{font-family:'Syne',sans-serif;font-weight:700;font-size:.9rem;color:var(--green)}
+      /* PROFILE */
+      .profile-hero{display:flex;align-items:center;gap:16px;margin-bottom:24px;background:var(--card);border:1px solid var(--border2);border-radius:20px;padding:20px}
+      .profile-avatar{width:64px;height:64px;border-radius:50%;background:linear-gradient(135deg,var(--gold2),var(--gold));display:flex;align-items:center;justify-content:center;font-family:'Syne',sans-serif;font-weight:800;font-size:1.5rem;color:#000;flex-shrink:0}
+      .profile-name{font-family:'Syne',sans-serif;font-weight:800;font-size:1.2rem}
+      .profile-phone{font-size:.8rem;color:var(--muted2);margin-top:2px}
+      .profile-joined{font-size:.72rem;color:var(--muted);margin-top:4px}
+      .edit-btn{margin-left:auto;padding:7px 14px;border:1px solid var(--border2);border-radius:8px;background:none;color:var(--muted2);font-size:.78rem;cursor:pointer;transition:all .2s}
+      .edit-btn:hover{border-color:var(--gold);color:var(--gold)}
+      .stats-big{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-bottom:20px}
+      .stat-big{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:14px 10px;text-align:center}
+      .stat-big-val{font-family:'Syne',sans-serif;font-weight:800;font-size:1.3rem;color:var(--gold)}
+      .stat-big-lbl{font-size:.68rem;color:var(--muted);margin-top:3px;text-transform:uppercase;letter-spacing:.06em}
+      .menu-list{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden}
+      .menu-item{display:flex;align-items:center;gap:12px;padding:14px 16px;border-bottom:1px solid var(--border);cursor:pointer;transition:background .15s}
+      .menu-item:last-child{border-bottom:none} .menu-item:hover{background:var(--card2)}
+      .menu-item-icon{font-size:1.1rem;width:28px;text-align:center}
+      .menu-item-label{flex:1;font-size:.9rem}
+      .menu-item-val{font-size:.8rem;color:var(--muted2);margin-right:6px}
+      .menu-item-arrow{color:var(--muted);font-size:.8rem}
+      /* FILTER */
+      .filter-row{display:flex;gap:7px;overflow-x:auto;padding-bottom:4px;margin-bottom:16px;scrollbar-width:none}
+      .filter-row::-webkit-scrollbar{display:none}
+      .filter-chip{padding:6px 14px;border-radius:20px;border:1px solid var(--border2);background:none;color:var(--muted2);font-size:.78rem;cursor:pointer;white-space:nowrap;transition:all .15s;font-family:'DM Sans',sans-serif}
+      .filter-chip.active{background:var(--gold-glow);border-color:var(--gold);color:var(--gold)}
+      /* TOAST */
+      .toast{position:fixed;top:70px;left:50%;transform:translateX(-50%);background:var(--card2);border:1px solid var(--border2);border-radius:12px;padding:10px 20px;font-size:.85rem;z-index:1000;animation:fadeIn .3s ease;box-shadow:var(--shadow);white-space:nowrap}
+    `;
+
+    // ── MAIN APP ───────────────────────────────────────────────────────────────
+    function App() {
+      const [authd, setAuthd] = useState(false);
+      const [authTab, setAuthTab] = useState("login");
+      const [loginMethod, setLoginMethod] = useState("email");
+      const [screen, setScreen] = useState("home");
+
+      // Auth fields
+      const [email, setEmail] = useState("");
+      const [password, setPassword] = useState("");
+      const [phone, setPhone] = useState("");
+      const [countryCode, setCountryCode] = useState("+254");
+      const [fullName, setFullName] = useState("");
+      const [authLoading, setAuthLoading] = useState(false);
+      const [user, setUser] = useState(null);
+
+      // Stats
+      const [balance, setBalance] = useState(2.45);
+      const [totalEarned, setTotalEarned] = useState(12.80);
+      const [tasksCompleted, setTasksCompleted] = useState(31);
+      const [streak] = useState(5);
+
+      // Task
+      const [activeTask, setActiveTask] = useState(null);
+      const [taskState, setTaskState] = useState("loading");
+      const [taskData, setTaskData] = useState(null);
+      const [taskHistory, setTaskHistory] = useState([]);
+      const [userInput, setUserInput] = useState("");
+      const [taskResult, setTaskResult] = useState(null);
+      const [earnedAmt, setEarnedAmt] = useState(0);
+
+      // Wallet
+      const [withdrawMethod, setWithdrawMethod] = useState("mpesa");
+      const [withdrawAmt, setWithdrawAmt] = useState("");
+      const [mpesaPhone, setMpesaPhone] = useState("");
+      const [paypalEmail, setPaypalEmail] = useState("");
+      const [withdrawing, setWithdrawing] = useState(false);
+      const [filterCat, setFilterCat] = useState("All");
+
+      const [feedItems, setFeedItems] = useState([
+        {name:"Amara K.",initials:"AK",task:"Trivia Blitz",earned:0.25},
+        {name:"Dev R.",initials:"DR",task:"Creative Spark",earned:0.40},
+        {name:"Lila M.",initials:"LM",task:"Summarizer Pro",earned:0.45},
+        {name:"Kofi A.",initials:"KA",task:"Hot Takes",earned:0.30},
+        {name:"Priya S.",initials:"PS",task:"Number Crunch",earned:0.35},
+      ]);
+      const [txns, setTxns] = useState([
+        {icon:"💸",type:"out",name:"M-Pesa Withdrawal",date:"Jun 3, 2026",amt:-5.00},
+        {icon:"✅",type:"in",name:"Task Earnings",date:"Jun 3, 2026",amt:3.15},
+        {icon:"✅",type:"in",name:"Task Earnings",date:"Jun 1, 2026",amt:4.40},
+        {icon:"💸",type:"out",name:"PayPal Withdrawal",date:"May 28, 2026",amt:-8.00},
+      ]);
+      const [toast, setToast] = useState("");
+      const inputRef = useRef();
+
+      function showToast(msg) { setToast(msg); setTimeout(()=>setToast(""),2800); }
+
+      function handleAuth() {
+        setAuthLoading(true);
+        setTimeout(() => {
+          const name = authTab==="signup" ? fullName : (email||phone||"Tasker").split("@")[0];
+          setUser({
+            name: name||"Tasker",
+            email: loginMethod==="email" ? email : "",
+            phone: loginMethod==="phone" ? `${countryCode}${phone}` : "",
+            initials: (name||"TC").slice(0,2).toUpperCase(),
+            joined:"June 2026",
+          });
+          setAuthd(true); setAuthLoading(false);
+        }, 1200);
+      }
+
+      async function startTask(task) {
+        setActiveTask(task); setScreen("task");
+        setTaskState("loading"); setTaskHistory([]);
+        setUserInput(""); setTaskResult(null);
+        const msgs = [{role:"user",content:"Generate a task for me now."}];
+        const data = await callClaude(msgs, task.id);
+        setTaskData(data);
+        setTaskHistory([{role:"user",content:"Generate a task for me now."},{role:"assistant",content:JSON.stringify(data)}]);
+        setTaskState("question");
+        setTimeout(()=>inputRef.current?.focus(),100);
+      }
+
+      async function submitAnswer() {
+        if (!userInput.trim()) return;
+        setTaskState("grading");
+        const newHistory = [...taskHistory,{role:"user",content:userInput.trim()}];
+        const res = await callClaude(newHistory, activeTask.id);
+        const won = res.earned !== false;
+        const amt = won ? activeTask.reward : 0;
+        setTaskResult(res); setEarnedAmt(amt); setTaskState("done");
+        if (won) {
+          setBalance(b=>+(b+amt).toFixed(2));
+          setTotalEarned(t=>+(t+amt).toFixed(2));
+          setTasksCompleted(c=>c+1);
+          setFeedItems(f=>[{name:"You",initials:user?.initials||"ME",task:activeTask.label,earned:amt},...f.slice(0,4)]);
+          showToast(`🎉 You earned $${amt.toFixed(2)}!`);
+        }
+      }
+
+      async function doWithdraw() {
+        const amt = parseFloat(withdrawAmt);
+        if (!amt||amt<0.50){showToast("Minimum withdrawal is $0.50");return;}
+        if (amt>balance){showToast("Insufficient balance");return;}
+        if (withdrawMethod==="mpesa"&&!mpesaPhone){showToast("Enter your M-Pesa number");return;}
+        if (withdrawMethod==="paypal"&&!paypalEmail){showToast("Enter your PayPal email");return;}
+        setWithdrawing(true);
+        await new Promise(r=>setTimeout(r,2000));
+        setBalance(b=>+(b-amt).toFixed(2));
+        const method = withdrawMethod==="mpesa"?"M-Pesa":"PayPal";
+        setTxns(t=>[{icon:"💸",type:"out",name:`${method} Withdrawal`,date:"Today",amt:-amt},...t]);
+        setWithdrawing(false); setWithdrawAmt("");
+        showToast(`✅ $${amt.toFixed(2)} sent via ${method}!`);
+      }
+
+      function renderQuestion() {
+        if (!taskData) return null;
+        const t = activeTask.id;
+        if (t==="trivia") return React.createElement(React.Fragment, null,
+          React.createElement("div",{className:"q-tag"},"Trivia Question"),
+          React.createElement("p",{className:"q-text"},taskData.question),
+          React.createElement("div",{className:"mc-grid"},
+            taskData.options?.map((opt,i)=>React.createElement("button",{key:i,className:`mc-btn ${userInput===opt[0]?"sel":""}`,onClick:()=>setUserInput(opt[0])},opt))
+          )
+        );
+        if (t==="fact") return React.createElement(React.Fragment, null,
+          React.createElement("div",{className:"q-tag"},"Fact or Fiction?"),
+          React.createElement("p",{className:"q-text"},`"${taskData.statement}"`),
+          React.createElement("div",{className:"tf-row"},
+            React.createElement("button",{className:`tf-btn t-true ${userInput==="true"?"sel":""}`,onClick:()=>setUserInput("true")},"✅ TRUE"),
+            React.createElement("button",{className:`tf-btn t-false ${userInput==="false"?"sel":""}`,onClick:()=>setUserInput("false")},"❌ FALSE")
+          )
+        );
+        if (t==="creative") return React.createElement(React.Fragment, null,
+          React.createElement("div",{className:"q-tag"},"Creative Prompt"),
+          React.createElement("p",{className:"q-text"},`✍️ ${taskData.prompt}`)
+        );
+        if (t==="opinion") return React.createElement(React.Fragment, null,
+          React.createElement("div",{className:"q-tag"},"Opinion Question"),
+          React.createElement("p",{className:"q-text"},`💬 ${taskData.question}`)
+        );
+        if (t==="math") return React.createElement(React.Fragment, null,
+          React.createElement("div",{className:"q-tag"},"Logic Puzzle"),
+          React.createElement("p",{className:"q-text"},`🔢 ${taskData.problem}`),
+          taskData.hint && React.createElement("p",{className:"q-hint"},`💡 Hint: ${taskData.hint}`)
+        );
+        if (t==="summary") return React.createElement(React.Fragment, null,
+          React.createElement("div",{className:"q-tag"},"Summarize this passage"),
+          React.createElement("blockquote",{className:"q-passage"},`"${taskData.passage}"`)
+        );
+      }
+
+      function renderResult() {
+        if (!taskResult) return null;
+        const won = taskResult.earned!==false && earnedAmt>0;
+        return React.createElement("div",{className:`result-box ${won?"win":"lose"}`},
+          React.createElement("div",{className:"result-emoji"},won?"🎉":"😅"),
+          React.createElement("div",{className:"result-verdict"},won?`+$${earnedAmt.toFixed(2)} Earned!`:"No cash this time"),
+          taskResult.score!==undefined && React.createElement("div",{className:"result-score"},`Score: ${taskResult.score}/10`),
+          taskResult.correct!==undefined && React.createElement("div",{className:"result-score"},taskResult.correct?"✅ Correct!":"❌ Wrong"),
+          taskResult.feedback && React.createElement("p",{className:"result-fb"},`"${taskResult.feedback}"`),
+          taskResult.explanation && React.createElement("p",{className:"result-fb"},taskResult.explanation),
+          taskData?.answer && React.createElement("p",{className:"result-fb",style:{marginTop:8}},`Correct answer: `,React.createElement("strong",{style:{color:"var(--gold)"}},taskData.answer))
+        );
+      }
+
+      const blobs = React.createElement(React.Fragment, null,
+        React.createElement("div",{className:"blob blob-1"}),
+        React.createElement("div",{className:"blob blob-2"}),
+        React.createElement("div",{className:"blob blob-3"})
+      );
+
+      // ── AUTH ──
+      if (!authd) return React.createElement("div",{className:"app"},
+        React.createElement("style",null,CSS), blobs,
+        React.createElement("div",{className:"auth-wrap"},
+          React.createElement("div",{className:"auth-card"},
+            React.createElement("div",{className:"auth-logo"},
+              React.createElement("span",{className:"auth-logo-icon"},"💰"),
+              React.createElement("div",{className:"auth-logo-title"},React.createElement(React.Fragment,null,"Task",React.createElement("em",null,"Cash")," AI")),
+              React.createElement("div",{className:"auth-logo-sub"},"Complete AI tasks. Earn real money.")
+            ),
+            React.createElement("div",{className:"auth-tabs"},
+              React.createElement("button",{className:`auth-tab ${authTab==="login"?"active":""}`,onClick:()=>setAuthTab("login")},"Sign In"),
+              React.createElement("button",{className:`auth-tab ${authTab==="signup"?"active":""}`,onClick:()=>setAuthTab("signup")},"Create Account")
+            ),
+            authTab==="signup" && React.createElement("div",{className:"field"},
+              React.createElement("label",{className:"field-label"},"Full Name"),
+              React.createElement("input",{className:"field-input",placeholder:"e.g. Amara Kamau",value:fullName,onChange:e=>setFullName(e.target.value)})
+            ),
+            React.createElement("div",{className:"auth-tabs",style:{marginBottom:14}},
+              React.createElement("button",{className:`auth-tab ${loginMethod==="email"?"active":""}`,onClick:()=>setLoginMethod("email")},"📧 Email"),
+              React.createElement("button",{className:`auth-tab ${loginMethod==="phone"?"active":""}`,onClick:()=>setLoginMethod("phone")},"📱 Phone")
+            ),
+            loginMethod==="email" ? React.createElement(React.Fragment,null,
+              React.createElement("div",{className:"field"},
+                React.createElement("label",{className:"field-label"},"Email Address"),
+                React.createElement("input",{className:"field-input",type:"email",placeholder:"you@example.com",value:email,onChange:e=>setEmail(e.target.value)})
+              ),
+              React.createElement("div",{className:"field"},
+                React.createElement("label",{className:"field-label"},"Password"),
+                React.createElement("input",{className:"field-input",type:"password",placeholder:"••••••••",value:password,onChange:e=>setPassword(e.target.value)})
+              )
+            ) : React.createElement("div",{className:"field"},
+              React.createElement("label",{className:"field-label"},"Phone Number"),
+              React.createElement("div",{className:"phone-row"},
+                React.createElement("select",{className:"country-select",value:countryCode,onChange:e=>setCountryCode(e.target.value)},
+                  COUNTRY_CODES.map(c=>React.createElement("option",{key:c.code,value:c.code},`${c.flag} ${c.code}`))
+                ),
+                React.createElement("input",{className:"field-input",type:"tel",placeholder:"712 345 678",value:phone,onChange:e=>setPhone(e.target.value),style:{flex:1}})
+              )
+            ),
+            React.createElement("button",{className:"btn-primary",style:{marginTop:8},onClick:handleAuth,
+              disabled:authLoading||(loginMethod==="email"?!email||!password:!phone)},
+              authLoading?"⏳ Signing in…":authTab==="login"?"Sign In →":"Create Account →"
+            ),
+            React.createElement("div",{className:"or-div"},"or continue with"),
+            React.createElement("button",{className:"btn-outline",onClick:handleAuth},
+              React.createElement("span",null,"🌐"),"Continue with Google"
+            ),
+            authTab==="login" && React.createElement("div",{className:"auth-footer"},
+              "Don't have an account? ",React.createElement("a",{onClick:()=>setAuthTab("signup")},"Sign up free")
+            )
+          )
+        )
+      );
+
+      // ── TASK SCREEN ──
+      if (screen==="task"&&activeTask) return React.createElement("div",{className:"app"},
+        React.createElement("style",null,CSS), blobs,
+        toast && React.createElement("div",{className:"toast"},toast),
+        React.createElement("div",{className:"task-screen"},
+          React.createElement("div",{className:"back-row"},
+            React.createElement("button",{className:"back-btn",onClick:()=>setScreen("tasks")},"←"),
+            React.createElement("span",{className:"back-label"},`${activeTask.icon} ${activeTask.label}`),
+            React.createElement("div",{className:"reward-chip"},`+$${activeTask.reward.toFixed(2)}`)
+          ),
+          taskState==="loading" && React.createElement("div",{className:"task-box fade-in"},
+            React.createElement("div",{className:"loading-row"},
+              React.createElement("span",null,"Claude is generating your task"),
+              React.createElement("span",{className:"dot"}),React.createElement("span",{className:"dot"}),React.createElement("span",{className:"dot"})
+            )
+          ),
+          (taskState==="question"||taskState==="answering") && taskData && React.createElement("div",{className:"fade-up"},
+            React.createElement("div",{className:"task-box"},renderQuestion()),
+            ["creative","opinion","math","summary"].includes(activeTask.id) && React.createElement("textarea",{className:"ans-textarea",ref:inputRef,value:userInput,onChange:e=>setUserInput(e.target.value),onFocus:()=>setTaskState("answering"),placeholder:"Type your answer here…"}),
+            React.createElement("button",{className:"submit-btn",disabled:!userInput.trim(),onClick:submitAnswer},"Submit Answer →")
+          ),
+          taskState==="grading" && React.createElement("div",{className:"task-box fade-in",style:{textAlign:"center",padding:"32px"}},
+            React.createElement("div",{style:{fontSize:"1.8rem",marginBottom:8}},"🤖"),
+            React.createElement("div",{style:{color:"var(--muted2)",fontSize:"0.9rem"}},"Claude is grading your answer…"),
+            React.createElement("div",{style:{marginTop:12,display:"flex",justifyContent:"center",gap:6}},
+              React.createElement("span",{className:"dot"}),React.createElement("span",{className:"dot"}),React.createElement("span",{className:"dot"})
+            )
+          ),
+          taskState==="done" && React.createElement("div",{className:"fade-up"},
+            renderResult(),
+            React.createElement("div",{className:"action-row"},
+              React.createElement("button",{className:"btn-ghost",onClick:()=>startTask(activeTask)},"▶ Try Again"),
+              React.createElement("button",{className:"btn-ghost",onClick:()=>setScreen("tasks")},"← All Tasks")
+            )
+          )
+        )
+      );
+
+      // ── MAIN SHELL ──
+      const bottomNav = React.createElement("div",{className:"bottom-nav"},
+        [{id:"home",icon:"🏠",label:"Home"},{id:"tasks",icon:"⚡",label:"Tasks"},{id:"wallet",icon:"💳",label:"Wallet"},{id:"profile",icon:"👤",label:"Profile"}]
+          .map(n=>React.createElement("button",{key:n.id,className:`nav-item ${screen===n.id?"active":""}`,onClick:()=>setScreen(n.id)},
+            React.createElement("span",{className:"nav-item-icon"},n.icon),
+            React.createElement("span",{className:"nav-item-label"},n.label)
+          ))
+      );
+
+      return React.createElement("div",{className:"app"},
+        React.createElement("style",null,CSS), blobs,
+        toast && React.createElement("div",{className:"toast"},toast),
+        // TOPBAR
+        React.createElement("div",{className:"topbar"},
+          React.createElement("div",{className:"logo"},React.createElement("span",{className:"logo-icon"},"💰"),"Task",React.createElement("em",null,"Cash")),
+          React.createElement("div",{className:"topbar-right"},
+            React.createElement("div",{className:"bal-chip"},
+              React.createElement("span",{style:{fontSize:".7rem"}},"💵"),
+              React.createElement("span",{className:"bal-chip-val"},`$${balance.toFixed(2)}`)
+            ),
+            React.createElement("button",{className:"avatar-btn",onClick:()=>setScreen("profile")},user?.initials||"TC")
+          )
+        ),
+        // HOME
+        screen==="home" && React.createElement("div",{className:"page fade-up"},
+          React.createElement("div",{className:"greeting"},
+            React.createElement("div",{className:"greeting-eyebrow"},"Good day 👋"),
+            React.createElement("div",{className:"greeting-name"},"Hey, ",React.createElement("em",null,user?.name?.split(" ")[0]||"Tasker"))
+          ),
+          React.createElement("div",{className:"stats-row"},
+            React.createElement("div",{className:"stat-card"},React.createElement("div",{className:"stat-label"},"💰 Balance"),React.createElement("div",{className:"stat-value gold"},`$${balance.toFixed(2)}`),React.createElement("div",{className:"stat-sub"},"Available to withdraw")),
+            React.createElement("div",{className:"stat-card"},React.createElement("div",{className:"stat-label"},"📈 Total Earned"),React.createElement("div",{className:"stat-value green"},`$${totalEarned.toFixed(2)}`),React.createElement("div",{className:"stat-sub"},"All time")),
+            React.createElement("div",{className:"stat-card"},React.createElement("div",{className:"stat-label"},"✅ Tasks Done"),React.createElement("div",{className:"stat-value",style:{color:"var(--blue)"}},tasksCompleted),React.createElement("div",{className:"stat-sub"},"Completed")),
+            React.createElement("div",{className:"stat-card"},React.createElement("div",{className:"stat-label"},"🔥 Streak"),React.createElement("div",{className:"stat-value",style:{color:"#ff9f43"}},`${streak} days`),React.createElement("div",{className:"stat-sub"},"Keep it up!"))
+          ),
+          React.createElement("div",{className:"section-head"},
+            React.createElement("div",{className:"section-title"},"Featured Tasks"),
+            React.createElement("span",{className:"section-link",onClick:()=>setScreen("tasks")},"See all →")
+          ),
+          TASK_CATALOG.slice(0,4).map(task=>React.createElement("div",{key:task.id,className:"task-card",style:{"--accent":task.color},onClick:()=>startTask(task)},
+            React.createElement("div",{className:"task-icon-wrap"},task.icon),
+            React.createElement("div",{className:"task-info"},
+              React.createElement("div",{className:"task-label"},task.label),
+              React.createElement("div",{className:"task-desc"},task.desc)
+            ),
+            React.createElement("div",{className:"task-meta"},
+              React.createElement("div",{className:"task-reward"},`+$${task.reward.toFixed(2)}`),
+              React.createElement("div",{className:"task-avail"},`${task.totalAvailable} available`)
+            )
+          )),
+          React.createElement("div",{className:"section-head",style:{marginTop:20}},React.createElement("div",{className:"section-title"},"Live Feed")),
+          feedItems.map((f,i)=>React.createElement("div",{className:"feed-item",key:i},
+            React.createElement("div",{className:"feed-avatar"},f.initials),
+            React.createElement("div",{className:"feed-text"},
+              React.createElement("div",{className:"feed-name"},f.name),
+              React.createElement("div",{className:"feed-task"},f.task)
+            ),
+            React.createElement("div",{className:"feed-earned"},`+$${f.earned.toFixed(2)}`)
+          ))
+        ),
+        // TASKS
+        screen==="tasks" && React.createElement("div",{className:"page fade-up"},
+          React.createElement("div",{className:"greeting"},
+            React.createElement("div",{className:"greeting-eyebrow"},"Browse & Earn"),
+            React.createElement("div",{className:"greeting-name"},"All ",React.createElement("em",null,"Tasks"))
+          ),
+          React.createElement("div",{className:"filter-row"},
+            ["All","Quick","Creative","Logic","Opinion"].map(f=>React.createElement("button",{key:f,className:`filter-chip ${filterCat===f?"active":""}`,onClick:()=>setFilterCat(f)},f))
+          ),
+          TASK_CATALOG.map(task=>React.createElement("div",{key:task.id,className:"task-card",style:{"--accent":task.color},onClick:()=>startTask(task)},
+            React.createElement("div",{className:"task-icon-wrap"},task.icon),
+            React.createElement("div",{className:"task-info"},
+              React.createElement("div",{className:"task-label"},task.label),
+              React.createElement("div",{className:"task-desc"},task.desc)
+            ),
+            React.createElement("div",{className:"task-meta"},
+              React.createElement("div",{className:"task-reward"},`+$${task.reward.toFixed(2)}`),
+              React.createElement("div",{className:"task-avail"},`${task.totalAvailable} tasks`)
+            )
+          ))
+        ),
+        // WALLET
+        screen==="wallet" && React.createElement("div",{className:"page fade-up"},
+          React.createElement("div",{className:"greeting"},
+            React.createElement("div",{className:"greeting-eyebrow"},"Your Money"),
+            React.createElement("div",{className:"greeting-name"},React.createElement("em",null,"Wallet"))
+          ),
+          React.createElement("div",{className:"wallet-hero"},
+            React.createElement("div",{className:"wallet-label"},"Available Balance"),
+            React.createElement("div",{className:"wallet-amount"},`$${Math.floor(balance)}`,React.createElement("span",{className:"wallet-cents"},`.${(balance%1).toFixed(2).slice(2)}`)),
+            React.createElement("div",{className:"wallet-sub"},`Total earned: $${totalEarned.toFixed(2)} · ${tasksCompleted} tasks`)
+          ),
+          React.createElement("div",{className:"section-title",style:{marginBottom:12}},"Withdraw via"),
+          React.createElement("div",{className:"method-grid"},
+            React.createElement("div",{className:`method-card ${withdrawMethod==="mpesa"?"active":""}`,style:{"--sel-color":"var(--mpesa)"},onClick:()=>setWithdrawMethod("mpesa")},
+              React.createElement("div",{className:"method-logo"},"📱"),
+              React.createElement("div",{className:"method-name",style:{color:withdrawMethod==="mpesa"?"var(--mpesa)":","}},  "M-Pesa"),
+              React.createElement("div",{className:"method-sub"},"Instant · Kenya")
+            ),
+            React.createElement("div",{className:`method-card ${withdrawMethod==="paypal"?"active":""}`,style:{"--sel-color":"var(--paypal)"},onClick:()=>setWithdrawMethod("paypal")},
+              React.createElement("div",{className:"method-logo"},"🅿️"),
+              React.createElement("div",{className:"method-name",style:{color:withdrawMethod==="paypal"?"var(--paypal)":""}}, "PayPal"),
+              React.createElement("div",{className:"method-sub"},"1-3 days · Global")
+            )
+          ),
+          React.createElement("div",{className:"withdraw-form"},
+            React.createElement("div",{className:"withdraw-form-title"},withdrawMethod==="mpesa"?"📱 M-Pesa Details":"🅿️ PayPal Details"),
+            withdrawMethod==="mpesa" ? React.createElement("div",{className:"field"},
+              React.createElement("label",{className:"field-label"},"M-Pesa Phone Number"),
+              React.createElement("div",{className:"phone-row"},
+                React.createElement("select",{className:"country-select",style:{minWidth:80}},React.createElement("option",null,"🇰🇪 +254")),
+                React.createElement("input",{className:"field-input",placeholder:"712 345 678",value:mpesaPhone,onChange:e=>setMpesaPhone(e.target.value),style:{flex:1}})
+              )
+            ) : React.createElement("div",{className:"field"},
+              React.createElement("label",{className:"field-label"},"PayPal Email"),
+              React.createElement("input",{className:"field-input",type:"email",placeholder:"you@paypal.com",value:paypalEmail,onChange:e=>setPaypalEmail(e.target.value)})
+            ),
+            React.createElement("div",{className:"field-label",style:{marginBottom:8}},"Amount (USD)"),
+            React.createElement("div",{className:"amount-grid"},
+              ["0.50","1.00","2.00","5.00","10.00","Custom"].map(a=>React.createElement("button",{key:a,className:`amt-btn ${withdrawAmt===a?"sel":""}`,onClick:()=>setWithdrawAmt(a==="Custom"?"":a)},a==="Custom"?"✏️ Other":`$${a}`))
+            ),
+            (!withdrawAmt||!["0.50","1.00","2.00","5.00","10.00"].includes(withdrawAmt)) && React.createElement("input",{className:"field-input",style:{marginTop:8},type:"number",placeholder:"Enter amount…",value:withdrawAmt,onChange:e=>setWithdrawAmt(e.target.value)}),
+            React.createElement("button",{className:"btn-primary",style:{marginTop:14},onClick:doWithdraw,disabled:withdrawing||!withdrawAmt},
+              withdrawing?"⏳ Processing…":`Withdraw $${withdrawAmt||"0.00"} via ${withdrawMethod==="mpesa"?"M-Pesa":"PayPal"}`
+            )
+          ),
+          React.createElement("div",{className:"section-title",style:{marginBottom:12}},"Transaction History"),
+          React.createElement("div",{style:{background:"var(--card)",border:"1px solid var(--border)",borderRadius:"var(--radius)",padding:"0 16px"}},
+            txns.map((t,i)=>React.createElement("div",{className:"txn-item",key:i},
+              React.createElement("div",{className:`txn-icon ${t.type}`},t.icon),
+              React.createElement("div",{className:"txn-info"},
+                React.createElement("div",{className:"txn-name"},t.name),
+                React.createElement("div",{className:"txn-date"},t.date)
+              ),
+              React.createElement("div",{className:`txn-amt ${t.type}`},`${t.amt>0?"+":""}$${Math.abs(t.amt).toFixed(2)}`)
+            ))
+          )
+        ),
+        // PROFILE
+        screen==="profile" && React.createElement("div",{className:"page fade-up"},
+          React.createElement("div",{className:"profile-hero"},
+            React.createElement("div",{className:"profile-avatar"},user?.initials||"TC"),
+            React.createElement("div",null,
+              React.createElement("div",{className:"profile-name"},user?.name||"Tasker"),
+              React.createElement("div",{className:"profile-phone"},user?.email||user?.phone||"—"),
+              React.createElement("div",{className:"profile-joined"},`Joined ${user?.joined||"June 2026"}`)
+            ),
+            React.createElement("button",{className:"edit-btn"},"Edit ✏️")
+          ),
+          React.createElement("div",{className:"stats-big"},
+            React.createElement("div",{className:"stat-big"},React.createElement("div",{className:"stat-big-val"},`$${totalEarned.toFixed(2)}`),React.createElement("div",{className:"stat-big-lbl"},"Earned")),
+            React.createElement("div",{className:"stat-big"},React.createElement("div",{className:"stat-big-val"},tasksCompleted),React.createElement("div",{className:"stat-big-lbl"},"Tasks")),
+            React.createElement("div",{className:"stat-big"},React.createElement("div",{className:"stat-big-val"},`${streak}🔥`),React.createElement("div",{className:"stat-big-lbl"},"Streak"))
+          ),
+          React.createElement("div",{className:"menu-list"},
+            [
+              {icon:"👤",label:"Edit Profile",val:""},
+              {icon:"📱",label:"Phone Number",val:user?.phone||"Not set"},
+              {icon:"📧",label:"Email Address",val:user?.email||"Not set"},
+              {icon:"💸",label:"Payment Methods",val:"M-Pesa, PayPal"},
+              {icon:"🔔",label:"Notifications",val:"On"},
+              {icon:"🔒",label:"Security & Password",val:""},
+              {icon:"🌍",label:"Language & Region",val:"English (Kenya)"},
+              {icon:"❓",label:"Help & Support",val:""},
+              {icon:"📜",label:"Terms & Privacy",val:""},
+            ].map((item,i)=>React.createElement("div",{className:"menu-item",key:i},
+              React.createElement("span",{className:"menu-item-icon"},item.icon),
+              React.createElement("span",{className:"menu-item-label"},item.label),
+              item.val && React.createElement("span",{className:"menu-item-val"},item.val),
+              React.createElement("span",{className:"menu-item-arrow"},"›")
+            )),
+            React.createElement("div",{className:"menu-item",onClick:()=>setAuthd(false)},
+              React.createElement("span",{className:"menu-item-icon"},"🚪"),
+              React.createElement("span",{className:"menu-item-label",style:{color:"var(--red)"}},"Sign Out"),
+              React.createElement("span",{className:"menu-item-arrow"},"›")
+            )
+          )
+        ),
+        bottomNav
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(App));
+  </script>
+</body>
+</html>
